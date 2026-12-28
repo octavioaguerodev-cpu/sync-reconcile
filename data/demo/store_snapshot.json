@@ -1,0 +1,52 @@
+{
+  "products": [
+    {
+      "sku": "FILTRO-001",
+      "name": "Filtro de aire premium",
+      "price": "15999.00",
+      "currency": "ARS",
+      "stock": 24,
+      "updated_at": "2026-12-20T11:00:00Z"
+    },
+    {
+      "sku": "FILTRO-002",
+      "name": "Filtro de aceite sintético",
+      "price": "12900.00",
+      "currency": "ARS",
+      "stock": 10,
+      "updated_at": "2026-12-20T11:05:00Z"
+    },
+    {
+      "sku": "FRENO-001",
+      "name": "Juego de pastillas delanteras",
+      "price": "48200.00",
+      "currency": "ARS",
+      "stock": 7,
+      "updated_at": "2026-12-20T11:10:00Z"
+    },
+    {
+      "sku": "LUB-001",
+      "name": "Aceite 5W-30 4L",
+      "price": "36500.00",
+      "currency": "ARS",
+      "stock": 15,
+      "updated_at": "2026-12-20T11:15:00Z"
+    },
+    {
+      "sku": "EXTRA-001",
+      "name": "Producto solo en tienda",
+      "price": "9999.00",
+      "currency": "ARS",
+      "stock": 3,
+      "updated_at": "2026-12-20T11:20:00Z"
+    },
+    {
+      "sku": "BATERIA-001",
+      "name": "Batería 12V",
+      "price": "145000.00",
+      "currency": "ARS",
+      "stock": -2,
+      "updated_at": "2026-12-20T11:25:00Z"
+    }
+  ]
+}

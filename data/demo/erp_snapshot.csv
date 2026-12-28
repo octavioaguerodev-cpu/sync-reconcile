@@ -1,0 +1,9 @@
+sku,name,price,currency,stock,updated_at
+FILTRO-001,Filtro de aire premium,15999.00,ARS,24,2026-12-20T10:00:00Z
+FILTRO-002,Filtro de aceite sintético,12450.50,ARS,10,2026-12-20T10:05:00Z
+FRENO-001,Juego de pastillas delanteras,48200.00,ARS,8,2026-12-20T10:10:00Z
+SUSP-001,Amortiguador delantero,89900.00,ARS,6,2026-12-20T10:15:00Z
+LUB-001,Aceite 5W-30 4L,36500.00,ARS,15,2026-12-20T10:20:00Z
+LUB-002,Aceite 10W-40 4L,-100.00,ARS,12,2026-12-20T10:25:00Z
+FRENO-002,Disco de freno ventilado,129999.99,ARS,4,2026-12-20T10:30:00Z
+FRENO-002,Disco de freno ventilado - carga doble,135000.00,ARS,5,2026-12-20T10:35:00Z
