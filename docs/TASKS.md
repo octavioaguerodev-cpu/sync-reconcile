@@ -40,8 +40,9 @@ This file tracks the small tasks used to build the Sync Reconcile MVP.
   - GitHub Actions with PostgreSQL 16 service, Ruff and pytest.
 - [x] **11 — Documentation**
   - English and Spanish README, architecture, data model, SQL notes, API examples, decisions and limitations.
-- [ ] **12 — Publish and verify**
-  - Create `sync-reconcile` repository on GitHub, push `main`, verify CI badge/run.
+- [x] **12 — Publish and verify**
+  - Public repository: <https://github.com/octavioaguerodev-cpu/sync-reconcile>.
+  - Pushed `main`; GitHub Actions CI (Ruff + PostgreSQL 16 + pytest) completed successfully on the initial commit.
 
 ## Explicitly out of scope for this MVP
 
