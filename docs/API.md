@@ -1,12 +1,13 @@
 # API reference
 
 Base URL in local Compose: `http://localhost:8000` (or `http://localhost:$API_PORT` if remapped).
+Hosted demo base URL: `https://sync-reconcile.vercel.app`.
 
 Interactive OpenAPI docs: `/docs` · ReDoc: `/redoc` · Schema: `/openapi.json`.
 
 All request/response bodies are JSON unless stated otherwise. Datetimes are ISO-8601 UTC. Error responses use `{"detail": "..."}`.
 
-> **Auth:** the MVP has no authentication. Do not expose it publicly without adding auth and network controls.
+> **Auth:** when `DEMO_ADMIN_KEY` is configured (the hosted demo sets it), `POST /sync/{source}` and `POST /admin/demo/reset` require the header `X-API-Key: <key>`. A missing or wrong key returns `401` with `WWW-Authenticate: X-API-Key`. Read endpoints and Swagger stay public. When `DEMO_ADMIN_KEY` is empty (default local development), write endpoints are open.
 
 ## `GET /`
 
@@ -39,9 +40,13 @@ Multipart upload with field name `file`.
 - Max upload size: `MAX_UPLOAD_BYTES` (default `2,000,000`).
 
 ```bash
+# Local (no key configured)
 curl -F "file=@data/demo/erp_snapshot.csv" http://localhost:8000/sync/erp
-curl -F "file=@data/demo/store_snapshot.json" http://localhost:8000/sync/store
-curl -F "file=@data/demo/warehouse_movements.csv" http://localhost:8000/sync/warehouse
+
+# Hosted demo (key configured)
+curl -H "X-API-Key: $DEMO_ADMIN_KEY" \
+  -F "file=@data/demo/warehouse_movements.csv" \
+  https://sync-reconcile.vercel.app/sync/warehouse
 ```
 
 Response `200` — finished sync run:
@@ -74,6 +79,7 @@ Error responses:
 
 | HTTP | When |
 |---|---|
+| `401` | `DEMO_ADMIN_KEY` is configured and `X-API-Key` is missing or wrong |
 | `404` | Unknown `source` |
 | `413` | File exceeds upload limit |
 | `422` | Fatal payload error (empty file, invalid UTF-8/JSON, missing CSV columns or wrong JSON shape). A `failed` run is still recorded. |
@@ -85,6 +91,39 @@ Example CSV row error (from `erp_snapshot.csv`):
 - rows 8–9 `FRENO-002`: `duplicate_sku_conflict` (two different values in the same batch)
 
 Use `/reports/sync-runs/{id}` to inspect row-level issues.
+
+## `POST /admin/demo/reset`
+
+Resets the database to the documented initial demo state: truncates `sync_errors`, `discrepancies`, `stock_events`, `source_records`, `products` and `sync_runs` (`RESTART IDENTITY`, keeping the `sources` reference rows) and replays the five demo feeds in order through the normal sync pipeline.
+
+- Requires `X-API-Key` when `DEMO_ADMIN_KEY` is configured (`401` otherwise).
+- Reads `data/demo/*` from the app bundle, so it works on the hosted Vercel demo.
+- Safe to call repeatedly: IDs restart and the resulting state is always identical.
+
+```bash
+curl -X POST -H "X-API-Key: $DEMO_ADMIN_KEY" \
+  https://sync-reconcile.vercel.app/admin/demo/reset
+```
+
+Response `200`:
+
+```json
+{
+  "runs": ["...five SyncRunSummary objects, same shape as POST /sync/{source}..."],
+  "summary": {
+    "products": 5,
+    "sources": 3,
+    "stock_events": 6,
+    "sync_runs": 5,
+    "open_discrepancies": 5,
+    "resolved_discrepancies": 4,
+    "open_by_kind": ["...five kinds with count 1 each..."],
+    "latest_sync_run": {"...": "SyncRunSummary"}
+  }
+}
+```
+
+Convenience client: `python scripts/seed_demo.py --base-url https://sync-reconcile.vercel.app` (uses `DEMO_ADMIN_KEY` from the environment).
 
 ## `GET /products`
 

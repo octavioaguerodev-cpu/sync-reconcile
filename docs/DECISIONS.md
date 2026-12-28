@@ -74,8 +74,16 @@ Short ADR-style notes for choices that shape the MVP.
 
 **Why:** simplest useful API for a demo and easy to exercise with Swagger or curl. Production would return 202 + job id and process in a worker.
 
-## 0012 — No authentication in the MVP
+## 0012 — No authentication in the local MVP (superseded for hosted deploys by 0013)
 
-**Decision:** no auth, users or permissions yet; this is explicitly documented as a limitation.
+**Decision:** the original local MVP had no auth, users or permissions; this is documented as a limitation.
 
-**Why:** keeps the MVP focused on data correctness. The API must not be exposed publicly as-is; authentication and network controls are first on the hardening roadmap.
+**Why:** keeps the MVP focused on data correctness.
+
+## 0013 — Hosted demo on Vercel Functions + Neon Free
+
+**Decision:** deploy the FastAPI app as a single Vercel Function (`app/main.py` → `app`, Python runtime, `maxDuration: 60`) against a Neon Free PostgreSQL project. Runtime uses the pooled `DATABASE_URL`; Alembic migrations run separately against `DATABASE_URL_UNPOOLED`. `DEMO_ADMIN_KEY` protects `POST /sync/{source}` and `POST /admin/demo/reset` through an `X-API-Key` header; read endpoints stay public. `POST /admin/demo/reset` truncates domain tables and replays the bundled `data/demo` feeds so the hosted demo can be restored to a known state at any time.
+
+**Why:** Vercel Hobby + Neon Free cost $0, need no card, do not pause the Neon project for inactivity, and give a public Swagger UI for the portfolio. A tiny pool (`pool_size=2`, `max_overflow=0`, `pool_recycle=300`, `pool_pre_ping=True`, `prepare_threshold=None`) fits serverless instances and Neon's PgBouncer transaction pooler. A single shared API key is enough to stop anonymous writes without building a user system the MVP does not need.
+
+**Consequence:** leaving `DEMO_ADMIN_KEY` unset keeps write endpoints open for local development. There are still no users, roles or multi-tenant isolation, and the app runs synchronously inside one function invocation. The Neon project, Vercel project and credentials live outside the repository (`.env.deploy.local`, ignored by Git).

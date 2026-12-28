@@ -7,7 +7,6 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.config import Settings, get_settings
 from app.db import get_db
 from app.domain.ingestion import PayloadError
 from app.repositories.reports_repo import (
@@ -21,6 +20,7 @@ from app.repositories.reports_repo import (
 )
 from app.repositories.sync_repo import get_sync_run
 from app.schemas import (
+    DemoResetOut,
     DiscrepancyListOut,
     HealthOut,
     ProductHistoryOut,
@@ -32,11 +32,12 @@ from app.schemas import (
     SyncRunListOut,
     SyncRunSummary,
 )
+from app.security import SettingsDep, require_admin_key
+from app.services.demo_service import load_demo_feeds, reset_demo_data
 from app.services.sync_service import SourceNotFoundError, execute_sync
 
 APP_VERSION = "0.1.0"
 DbSession = Annotated[Session, Depends(get_db)]
-SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 
 def create_app() -> FastAPI:
@@ -90,10 +91,12 @@ def create_app() -> FastAPI:
         summary="Upload and process a source feed",
         description=(
             "Multipart upload (`file`). ERP and warehouse use CSV; store uses JSON. "
+            "When `DEMO_ADMIN_KEY` is configured, send it in the `X-API-Key` header. "
             "The response is the finished sync run with row-level counters. "
             "Row-level errors make the run `completed_with_errors`; fatal payload errors "
             "return 422 and leave a failed sync run."
         ),
+        dependencies=[Depends(require_admin_key)],
     )
     async def sync_source(
         source_code: str,
@@ -110,6 +113,25 @@ def create_app() -> FastAPI:
         filename = (file.filename or "upload")[:255]
         run = execute_sync(session, source_code, filename, content)
         return SyncRunSummary.model_validate(run)
+
+    @app.post(
+        "/admin/demo/reset",
+        response_model=DemoResetOut,
+        summary="Reset the database and reload the demo dataset",
+        description=(
+            "Protected by `X-API-Key` when `DEMO_ADMIN_KEY` is configured. "
+            "Truncates domain tables (keeping the `sources` reference rows) and replays "
+            "the five demo feeds in order, leaving the documented initial demo state."
+        ),
+        dependencies=[Depends(require_admin_key)],
+    )
+    def reset_demo(session: DbSession) -> DemoResetOut:
+        reset_demo_data(session)
+        runs = load_demo_feeds(session)
+        return DemoResetOut(
+            runs=[SyncRunSummary.model_validate(run) for run in runs],
+            summary=SummaryOut.model_validate(get_summary(session)),
+        )
 
     @app.get("/products", response_model=ProductListOut)
     def products(

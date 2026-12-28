@@ -27,6 +27,8 @@ if "test" not in TEST_DATABASE_URL.lower():
     )
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 os.environ["TEST_DATABASE_URL"] = TEST_DATABASE_URL
+os.environ.pop("DEMO_ADMIN_KEY", None)
+os.environ.pop("DATABASE_URL_UNPOOLED", None)
 
 
 @pytest.fixture(scope="session")

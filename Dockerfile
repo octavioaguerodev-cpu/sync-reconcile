@@ -9,6 +9,7 @@ WORKDIR /app
 COPY pyproject.toml README.md LICENSE ./
 COPY app ./app
 COPY migrations ./migrations
+COPY data ./data
 COPY alembic.ini ./
 
 RUN pip install --upgrade pip && pip install .

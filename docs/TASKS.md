@@ -44,6 +44,17 @@ This file tracks the small tasks used to build the Sync Reconcile MVP.
   - Public repository: <https://github.com/octavioaguerodev-cpu/sync-reconcile>.
   - Pushed `main`; GitHub Actions CI (Ruff + PostgreSQL 16 + pytest) completed successfully on the initial commit.
 
+## Deployment — hosted demo
+
+- [x] **13 — Vercel + Neon deployment**
+  - Neon project `sync-reconcile-demo` (`aws-us-east-1`, PostgreSQL 18) provisioned; pooled and direct URLs stored outside Git.
+  - `app/config.py` normalizes PostgreSQL URLs to `postgresql+psycopg://`; `app/db.py` uses a small recycled pool with `prepare_threshold=None`.
+  - Alembic uses `DATABASE_URL_UNPOOLED` when present (direct connection) and runs outside the function runtime.
+  - `POST /sync/{source}` and `POST /admin/demo/reset` protected by `X-API-Key` (`DEMO_ADMIN_KEY`); read endpoints stay public.
+  - `scripts/seed_demo.py` resets/reloads the demo state; `scripts/demo.py` accepts `--api-key`.
+  - `vercel.json` (`maxDuration: 60`, `excludeFiles`) and `.vercelignore`; production deployed at <https://sync-reconcile.vercel.app>.
+  - Verified `/docs`, `/products`, `/discrepancies`, `/reports/summary`, `/reports/stock-ledger`, `/products/{sku}/history`, and `401` for unauthenticated writes.
+
 ## Explicitly out of scope for this MVP
 
 - Authentication/authorization and multi-tenancy.

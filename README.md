@@ -5,6 +5,8 @@
 
 **Idempotent product and stock reconciliation service built with Python, FastAPI and PostgreSQL.**
 
+**Live demo:** <https://sync-reconcile.vercel.app> · **Swagger UI:** <https://sync-reconcile.vercel.app/docs> · Deployed on Vercel Functions with Neon PostgreSQL.
+
 > **Resumen en español:** servicio que recibe catálogos de un ERP y de una tienda, más movimientos de stock, los valida, sincroniza de forma idempotente, detecta discrepancias y las expone mediante una API documentada. [Leer README en español](README.es.md).
 
 ## Why this project
@@ -122,6 +124,41 @@ Open discrepancies at the end:
 | `FRENO-001` | `stock_mismatch` | ERP stock `8` vs store `7` |
 | `SUSP-001` | `missing_in_store` | Present in ERP, absent from store |
 
+### Hosted demo (Vercel + Neon)
+
+The public demo runs the FastAPI app as a Vercel Function (Python runtime, `app/main.py` → `app`) against a Neon Free PostgreSQL project (`sync-reconcile-demo`, `aws-us-east-1`).
+
+- Public URL: <https://sync-reconcile.vercel.app> · Swagger: `/docs`.
+- Read endpoints (`/health`, `/products`, `/discrepancies`, `/reports/*`) are public.
+- Write endpoints (`POST /sync/{source}` and `POST /admin/demo/reset`) require the `X-API-Key` header when `DEMO_ADMIN_KEY` is configured. If `DEMO_ADMIN_KEY` is empty, write endpoints stay open, which is the default for local development.
+
+Production environment variables (Vercel project `sync-reconcile`, team `octavio-dev1`):
+
+| Variable | Scope | Purpose |
+|---|---|---|
+| `DATABASE_URL` | Vercel runtime | Neon pooled connection string (`-pooler` host); `postgresql://` URLs are normalized to `postgresql+psycopg://` at startup |
+| `DEMO_ADMIN_KEY` | Vercel runtime | Shared secret required in `X-API-Key` for writes |
+| `DATABASE_URL_UNPOOLED` | Local/CI only | Neon direct connection used by Alembic migrations; never needed by the runtime function |
+
+Serverless notes:
+
+- `app/db.py` builds one small engine per warm instance: `pool_pre_ping=True`, `pool_size=2`, `max_overflow=0`, `pool_recycle=300`, and psycopg `prepare_threshold=None` so Neon's PgBouncer transaction pooling is compatible.
+- Migrations are never run at function startup. Run them once against the direct URL: `alembic upgrade head`.
+- `vercel.json` sets `maxDuration: 60` and excludes tests/docs/dev files from the bundle; `data/demo/**` stays bundled so the admin reset endpoint works in production.
+
+Re-seed or reset the hosted demo at any time (truncates domain tables and replays the five demo feeds):
+
+```powershell
+$env:DEMO_ADMIN_KEY = "<the configured admin key>"
+python scripts/seed_demo.py --base-url https://sync-reconcile.vercel.app
+```
+
+Step-by-step upload demo against the hosted API (same admin key required):
+
+```powershell
+python scripts/demo.py --base-url https://sync-reconcile.vercel.app --api-key $env:DEMO_ADMIN_KEY
+```
+
 ### Local development (without the API container)
 
 ```bash
@@ -211,7 +248,8 @@ Full examples and response schemas: [docs/API.md](docs/API.md). Swagger UI: `/do
 |---|---|---|
 | `GET` | `/` | Service name, version and links |
 | `GET` | `/health` | Liveness + PostgreSQL check |
-| `POST` | `/sync/{source}` | Upload multipart `file` for `erp`, `store` or `warehouse` |
+| `POST` | `/sync/{source}` | Upload multipart `file` for `erp`, `store` or `warehouse` (`X-API-Key` when configured) |
+| `POST` | `/admin/demo/reset` | Reset domain tables and replay the five demo feeds (`X-API-Key` when configured) |
 | `GET` | `/products` | Paginated canonical catalogue |
 | `GET` | `/products/{sku}/history` | Product + source records + stock events + discrepancy history |
 | `GET` | `/discrepancies` | Filter by `status=open|resolved|all`, `kind`, paginate |
@@ -305,7 +343,7 @@ The suite runs against PostgreSQL (not SQLite), applies Alembic migrations, trun
 - canonical-source protection and unknown-SKU rejection;
 - API pagination/filtering, history, summary, stock ledger report, upload limit and error mapping.
 
-At the time of writing: **28 passed, 96% statement coverage** (`app/`).
+At the time of writing: **32 passed, 96% statement coverage** (`app/`).
 
 CI workflow: [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on push/PR with a PostgreSQL 16 service, installs `.[dev]`, runs Ruff, applies/uses Alembic migrations via the test fixture and runs pytest with coverage.
 
@@ -313,8 +351,9 @@ CI workflow: [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on push
 
 ```text
 app/
-  config.py                  pydantic-settings configuration
-  db.py                      SQLAlchemy engine/session and FastAPI dependency
+  config.py                  pydantic-settings configuration and DB URL normalization
+  db.py                      serverless-friendly SQLAlchemy engine/session
+  security.py                X-API-Key dependency for write endpoints
   models.py                  declarative schema reference for the same PostgreSQL tables
   schemas.py                 Pydantic request/response models
   main.py                    FastAPI app and routes
@@ -323,16 +362,20 @@ app/
     sync_repo.py             SQL for source records, products, stock events, runs, issues
     reconcile_repo.py        desired-state CTE + discrepancy lifecycle
     reports_repo.py          catalogue, history, discrepancies, summary, ledger report
-  services/sync_service.py   orchestration + transaction/error handling
+  services/
+    sync_service.py          orchestration + transaction/error handling
+    demo_service.py          truncate + replay of the demo feeds
 migrations/
-  env.py                     Alembic environment
+  env.py                     Alembic environment (prefers DATABASE_URL_UNPOOLED)
   versions/0001_initial_schema.py
 data/demo/                   synthetic feeds with intentional error cases
-scripts/demo.py              end-to-end demo client
+scripts/demo.py              step-by-step end-to-end demo client
+scripts/seed_demo.py         resets a deployment via POST /admin/demo/reset
 scripts/init-test-db.sql     creates the sync_test database in Docker
 tests/                       PostgreSQL integration + domain unit tests
 docs/                        architecture, data model, SQL, API, decisions, tasks
 Dockerfile / docker-compose.yml
+vercel.json / .vercelignore    Vercel Functions configuration
 pyproject.toml / alembic.ini / Makefile
 ```
 
@@ -340,7 +383,7 @@ pyproject.toml / alembic.ini / Makefile
 
 This MVP is intentionally narrow and single-tenant:
 
-- **No authentication/authorization.** Do not expose the upload API publicly without an auth layer and network restrictions.
+- **Single shared API key for writes.** `DEMO_ADMIN_KEY` protects `POST /sync/{source}` and `POST /admin/demo/reset`; there are no users, roles or multi-tenancy yet, and read endpoints/Swagger are public for the portfolio demo. Leaving `DEMO_ADMIN_KEY` unset disables the check for local development.
 - **Synchronous, in-memory upload processing.** Fine for small files (2 MB default limit); production would use async jobs/object storage.
 - **Single configured authoritative source (`erp`) and fixed reconciliation rules.** The sources table is seeded, but rule selection is deliberately explicit rather than user-configurable.
 - **No currency conversion.** Prices are compared only when currency and integer cents are present; mismatched currencies are reported as a price mismatch with both currencies in details.
@@ -348,7 +391,7 @@ This MVP is intentionally narrow and single-tenant:
 - **No web UI.** Swagger UI is the MVP interface.
 - **No outbox/metrics/history of every source snapshot** beyond latest accepted source record and audit issues/discrepancies.
 
-Natural next steps: API-key auth, async workers for large feeds, object-storage ingestion, configurable source adapters, alerting/webhooks for new discrepancies, Prometheus metrics, and a small read-only dashboard.
+Natural next steps: per-user auth and roles, async workers for large feeds, object-storage ingestion, configurable source adapters, alerting/webhooks for new discrepancies, Prometheus metrics, and a small read-only dashboard.
 
 ## License
 

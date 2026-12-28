@@ -5,6 +5,8 @@
 
 **Servicio idempotente de conciliación de catálogo y stock con Python, FastAPI y PostgreSQL.**
 
+**Demo online:** <https://sync-reconcile.vercel.app> · **Swagger UI:** <https://sync-reconcile.vercel.app/docs> · Desplegado en Vercel Functions con Neon PostgreSQL.
+
 [English README](README.md) · [Documentación técnica](docs/ARCHITECTURE.md) · [API](docs/API.md)
 
 ## Qué resuelve
@@ -95,12 +97,44 @@ Discrepancias abiertas esperadas:
 | `FRENO-001` | `stock_mismatch` | ERP `8` vs tienda `7` |
 | `SUSP-001` | `missing_in_store` | Existe en ERP, falta en tienda |
 
+### Demo hosteada (Vercel + Neon)
+
+La demo pública corre FastAPI como Vercel Function (runtime Python, `app/main.py` → `app`) contra un proyecto Neon Free (`sync-reconcile-demo`, `aws-us-east-1`).
+
+- URL pública: <https://sync-reconcile.vercel.app> · Swagger: `/docs`.
+- Endpoints de lectura (`/health`, `/products`, `/discrepancies`, `/reports/*`) públicos.
+- Endpoints de escritura (`POST /sync/{source}` y `POST /admin/demo/reset`) protegidos con el header `X-API-Key` cuando `DEMO_ADMIN_KEY` está configurado (en local, si queda vacío, quedan abiertos).
+
+Variables de entorno en producción (proyecto Vercel `sync-reconcile`, team `octavio-dev1`):
+
+| Variable | Dónde | Uso |
+|---|---|---|
+| `DATABASE_URL` | Runtime Vercel | Conexión pooled de Neon (host `-pooler`); las URLs `postgresql://` se normalizan a `postgresql+psycopg://` |
+| `DEMO_ADMIN_KEY` | Runtime Vercel | Secreto compartido para el header `X-API-Key` en escrituras |
+| `DATABASE_URL_UNPOOLED` | Solo local/CI | Conexión directa de Neon para migraciones Alembic; el runtime no la necesita |
+
+Notas serverless: `app/db.py` usa un pool chico (`pool_size=2`, `max_overflow=0`, `pool_recycle=300`, `pool_pre_ping=True`) y `prepare_threshold=None` para convivir con el pooler de Neon; las migraciones se corren una vez con la URL directa (`alembic upgrade head`), nunca al arrancar la función. `vercel.json` fija `maxDuration: 60` y excluye tests/docs del bundle; `data/demo/**` queda incluido para que funcione el reset admin.
+
+Resetear o recargar la demo hosteada (trunca tablas de dominio y reproduce los cinco feeds):
+
+```powershell
+$env:DEMO_ADMIN_KEY = "<la clave configurada>"
+python scripts/seed_demo.py --base-url https://sync-reconcile.vercel.app
+```
+
+Demo paso a paso contra la API hosteada (requiere la misma clave):
+
+```powershell
+python scripts/demo.py --base-url https://sync-reconcile.vercel.app --api-key $env:DEMO_ADMIN_KEY
+```
+
 ## API principal
 
 | Método | Ruta | Uso |
 |---|---|---|
 | `GET` | `/health` | Estado del servicio y PostgreSQL |
-| `POST` | `/sync/{source}` | Subir archivo multipart `file` para `erp`, `store` o `warehouse` |
+| `POST` | `/sync/{source}` | Subir archivo multipart `file` para `erp`, `store` o `warehouse` (`X-API-Key` si está configurado) |
+| `POST` | `/admin/demo/reset` | Resetear tablas de dominio y reproducir los cinco feeds de demo (`X-API-Key` si está configurado) |
 | `GET` | `/products` | Catálogo canónico paginado |
 | `GET` | `/products/{sku}/history` | Producto, registros por fuente, eventos de stock e historial de discrepancias |
 | `GET` | `/discrepancies` | Filtrar por `status=open|resolved|all` y `kind`, paginado |
@@ -191,11 +225,11 @@ ruff check app scripts tests
 
 En PowerShell usá `$env:TEST_DATABASE_URL = "postgresql+psycopg://sync:sync@localhost:5432/sync_test"`.
 
-Estado observado en el MVP: **28 tests pasando, 96% de cobertura de sentencias** y lint limpio. CI corre lo mismo en GitHub Actions con un servicio PostgreSQL 16.
+Estado observado: **32 tests pasando, 96% de cobertura de sentencias** y lint limpio. CI corre lo mismo en GitHub Actions con un servicio PostgreSQL 16.
 
 ## Límites actuales
 
-- Sin autenticación/autorización: no exponer el endpoint de carga a internet sin una capa de auth y restricciones de red.
+- **Una única API key compartida para escrituras.** `DEMO_ADMIN_KEY` protege `POST /sync/{source}` y `POST /admin/demo/reset`; no hay usuarios, roles ni multi-tenancy, y los endpoints de lectura/Swagger son públicos para la demo de portfolio. Si `DEMO_ADMIN_KEY` está vacío, los endpoints de escritura quedan abiertos (solo para desarrollo local).
 - Procesamiento síncrono y archivo en memoria (límite por defecto 2 MB); producción requeriría workers/cola y almacenamiento de objetos.
 - Una única fuente autoritativa configurada (`erp`) y reglas de conciliación fijas.
 - Sin conversión de moneda.
@@ -205,7 +239,7 @@ Estado observado en el MVP: **28 tests pasando, 96% de cobertura de sentencias**
 
 ## Próximos pasos posibles
 
-API keys, procesamiento asíncrono, almacenamiento de archivos, adaptadores configurables, alertas/webhooks ante nuevas discrepancias, métricas Prometheus y un dashboard de solo lectura.
+Auth por usuario y roles, procesamiento asíncrono, almacenamiento de archivos, adaptadores configurables, alertas/webhooks ante nuevas discrepancias, métricas Prometheus y un dashboard de solo lectura.
 
 ## Licencia
 

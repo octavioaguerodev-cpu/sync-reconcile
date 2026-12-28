@@ -158,3 +158,8 @@ class RootOut(ApiModel):
     version: str
     docs: str
     health: str
+
+
+class DemoResetOut(ApiModel):
+    runs: list[SyncRunSummary]
+    summary: SummaryOut

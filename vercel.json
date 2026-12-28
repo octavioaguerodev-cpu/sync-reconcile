@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "app/main.py": {
+      "maxDuration": 60,
+      "excludeFiles": "{tests/**,docs/**,scripts/**,migrations/**,.venv/**,venv/**,.git/**,.github/**,.pytest_cache/**,.ruff_cache/**,*.egg-info/**,htmlcov/**,.coverage,.env,.env.*,Dockerfile,docker-compose.yml,Makefile,README*.md,LICENSE}"
+    }
+  }
+}

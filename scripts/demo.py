@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -25,6 +26,11 @@ def upload(
             f"{base_url}/sync/{source}",
             files={"file": (filename, handle, "application/octet-stream")},
         )
+    if response.status_code == 401:
+        raise SystemExit(
+            "Upload rejected with 401: pass --api-key or set DEMO_ADMIN_KEY "
+            "to the same key configured on the server."
+        )
     response.raise_for_status()
     return response.json()
 
@@ -41,10 +47,16 @@ def print_run(label: str, run: dict) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Load the Sync Reconcile demo feeds.")
     parser.add_argument("--base-url", default="http://localhost:8000")
+    parser.add_argument(
+        "--api-key",
+        default=os.environ.get("DEMO_ADMIN_KEY"),
+        help="Value for the X-API-Key header (defaults to DEMO_ADMIN_KEY).",
+    )
     args = parser.parse_args()
     base = args.base_url.rstrip("/")
+    headers = {"X-API-Key": args.api_key} if args.api_key else {}
 
-    with httpx.Client(timeout=30.0) as client:
+    with httpx.Client(timeout=60.0, headers=headers) as client:
         health = client.get(f"{base}/health")
         health.raise_for_status()
         print("Health:", health.json())
